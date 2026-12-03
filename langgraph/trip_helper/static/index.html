@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trip helper</title>
+<style>
+  :root {
+    --page: #f4f1ea; --card: #fffdf8; --ink: #22201c; --soft: #6c665b;
+    --line: #ddd5c5; --accent: #2b5f8a; --accent-ink: #ffffff;
+    --user: #e2ebf3; --warn: #9a5b0b; --warn-bg: #fdf3df; --bad: #a3392b; --good: #2f7d4f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #17181a; --card: #212226; --ink: #e9e6df; --soft: #a19c92;
+      --line: #36373c; --accent: #79b0de; --accent-ink: #0f1a24;
+      --user: #23303b; --warn: #e9b765; --warn-bg: #332a1b; --bad: #ef8f80; --good: #7fcf9d;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header, #tools, main, form { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 18px; padding-bottom: 6px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font: 600 1.35rem/1.2 Georgia, "Iowan Old Style", serif; margin: 0; }
+  #status { font-size: .8rem; color: var(--soft); margin-left: auto; }
+  #tools { font-size: .82rem; color: var(--soft); }
+  #tools summary { cursor: pointer; padding: 4px 0; }
+  #tools ul { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; }
+  #tools li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  #tools code { font-family: ui-monospace, Menlo, monospace; color: var(--ink); }
+  .badge { font-size: .7rem; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); white-space: nowrap; }
+  .badge.approval { border-color: var(--warn); color: var(--warn); }
+  .badge.down { border-color: var(--bad); color: var(--bad); }
+  main { flex: 1; overflow-y: auto; padding-top: 8px; padding-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .user { align-self: flex-end; background: var(--user); border-bottom-right-radius: 4px; }
+  .bot { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .empty { color: var(--soft); margin: auto; text-align: center; max-width: 40ch; }
+  details.tool { align-self: flex-start; max-width: 88%; font-size: .8rem; color: var(--soft); }
+  details.tool summary { cursor: pointer; font-family: ui-monospace, Menlo, monospace; }
+  details.tool pre { margin: 6px 0 0; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .fail summary { color: var(--bad); }
+  .approval { align-self: stretch; background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 12px; padding: 12px 14px; }
+  .approval strong { color: var(--warn); display: block; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; }
+  .approval dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0 0; font-size: .85rem; }
+  .approval dt { color: var(--soft); }
+  .approval dd { margin: 0; overflow-wrap: anywhere; }
+  .approval .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .note { align-self: center; font-size: .78rem; color: var(--soft); }
+  .note.bad { color: var(--bad); }
+  form { display: flex; gap: 8px; padding-top: 10px; padding-bottom: 18px; }
+  input[type=text] {
+    flex: 1; min-width: 0; padding: 11px 14px; font: inherit; color: var(--ink);
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  }
+  button {
+    font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 12px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+  }
+  button.quiet { background: transparent; color: var(--ink); border-color: var(--line); font-weight: 500; }
+  button.small { padding: 4px 10px; font-size: .8rem; }
+  button:disabled, input:disabled { opacity: .5; cursor: default; }
+  input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Trip helper</h1>
+  <button class="quiet small" id="new" type="button">New chat</button>
+  <span id="status">loading…</span>
+</header>
+<details id="tools"><summary>Tools</summary><ul id="toolList"></ul></details>
+<main id="log" aria-live="polite">
+  <p class="empty" id="empty">Ask about weather, currency or hotels. Bookings and purchases need your approval before they happen.</p>
+</main>
+<form id="form">
+  <input type="text" id="text" placeholder="What's the weather in Lisbon, and what's 300 EUR in GBP?" autocomplete="off" autofocus aria-label="Message" maxlength="4000">
+  <button id="send">Send</button>
+</form>
+
+<script>
+// Everything from the agent or a tool is drawn with textContent, never
+// innerHTML: tool results are outside data and must not become markup.
+const $ = (id) => document.getElementById(id);
+const log = $("log"), input = $("text"), send = $("send"), statusEl = $("status");
+
+// One thread_id per browser tab. sessionStorage keeps it across reloads, so
+// the page can ask the server (the checkpointer) for the conversation so far.
+function newThreadId() { return crypto.randomUUID(); }
+let threadId = sessionStorage.getItem("thread_id") || newThreadId();
+sessionStorage.setItem("thread_id", threadId);
+
+let busy = false, waitingForApproval = false;
+const toolRows = new Map();  // tool_call id -> <details>, so a result joins its call
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function add(node) {
+  $("empty")?.remove();
+  log.appendChild(node);
+  log.scrollTop = log.scrollHeight;
+  return node;
+}
+function setBusy(value) {
+  busy = value;
+  const locked = busy || waitingForApproval;
+  send.disabled = input.disabled = locked;
+  statusEl.textContent = busy ? "thinking…" : waitingForApproval ? "waiting for your approval" : "ready";
+  if (!locked) input.focus();
+}
+function postJson(url, body) {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+const draw = {
+  user(e) { add(el("div", "msg user", e.text)); },
+  text(e) { add(el("div", "msg bot", e.text)); },
+  tool_call(e) {
+    const row = add(el("details", "tool"));
+    row.appendChild(el("summary", "", `tool: ${e.name}`));
+    row.appendChild(el("pre", "", `args: ${JSON.stringify(e.args)}`));
+    toolRows.set(e.id, row);
+  },
+  tool_result(e) {
+    const row = toolRows.get(e.id) || add(el("details", "tool"));
+    if (!row.firstChild) row.appendChild(el("summary", "", `tool: ${e.name}`));
+    if (!e.ok) row.classList.add("fail");
+    row.appendChild(el("pre", "", `${e.ok ? "result" : "error"}: ${e.text}`));
+  },
+  approval(e) {
+    waitingForApproval = true;
+    const card = add(el("div", "approval"));
+    card.appendChild(el("strong", "", "Approval needed"));
+    card.appendChild(el("div", "", e.summary));
+    const dl = card.appendChild(el("dl"));
+    for (const [k, v] of Object.entries(e.details || {})) {
+      dl.appendChild(el("dt", "", k));
+      dl.appendChild(el("dd", "", typeof v === "string" ? v : JSON.stringify(v)));
+    }
+    const row = card.appendChild(el("div", "row"));
+    const yes = row.appendChild(el("button", "", "Approve"));
+    const no = row.appendChild(el("button", "quiet", "Decline"));
+    const answer = (approve) => {
+      yes.disabled = no.disabled = true;
+      row.replaceChildren(el("span", "note", approve ? "You approved this." : "You declined this."));
+      waitingForApproval = false;
+      run("/api/resume", { thread_id: threadId, approve });
+    };
+    yes.onclick = () => answer(true);
+    no.onclick = () => answer(false);
+    yes.focus();
+  },
+  done() {},
+  error(e) { add(el("div", "note bad", e.text)); },
+};
+
+// POST, then read the reply as a stream of JSON lines, drawing each event.
+async function run(url, body) {
+  setBusy(true);
+  try {
+    const res = await postJson(url, body);
+    if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) if (line) { const e = JSON.parse(line); draw[e.type]?.(e); }
+    }
+  } catch (err) {
+    add(el("div", "note bad", err.message));
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function loadInfo() {
+  const info = await (await fetch("/api/info")).json();
+  const list = $("toolList");
+  for (const t of info.tools) {
+    const li = list.appendChild(el("li"));
+    li.appendChild(el("code", "", t.name));
+    li.appendChild(el("span", "badge", t.source));
+    if (t.approval) li.appendChild(el("span", "badge approval", "needs approval"));
+    li.appendChild(el("span", "", t.description));
+  }
+  for (const s of info.mcp.filter((s) => !s.ok)) {
+    const li = list.appendChild(el("li"));
+    li.appendChild(el("span", "badge down", `mcp:${s.server} unavailable`));
+    li.appendChild(el("span", "", s.error));
+  }
+  const down = info.mcp.filter((s) => !s.ok).length;
+  $("tools").querySelector("summary").textContent =
+    `Tools (${info.tools.length}) · ${info.model}` + (down ? ` · ${down} MCP server down` : "");
+}
+
+async function loadHistory() {
+  const res = await fetch(`/api/history?thread_id=${encodeURIComponent(threadId)}`);
+  if (!res.ok) return;
+  for (const e of (await res.json()).events) draw[e.type]?.(e);
+}
+
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = input.value.trim();
+  if (!text || busy || waitingForApproval) return;
+  input.value = "";
+  draw.user({ text });
+  run("/api/chat", { thread_id: threadId, text });
+});
+
+$("new").addEventListener("click", () => {
+  threadId = newThreadId();
+  sessionStorage.setItem("thread_id", threadId);
+  waitingForApproval = false;
+  toolRows.clear();
+  log.replaceChildren(el("p", "empty", "New conversation. The old one is still saved on the server under its own thread_id."));
+  log.firstChild.id = "empty";
+  setBusy(false);
+});
+
+Promise.all([loadInfo(), loadHistory()])
+  .catch((err) => add(el("div", "note bad", `Could not load: ${err.message}`)))
+  .finally(() => setBusy(false));
+</script>
+</body>
+</html>

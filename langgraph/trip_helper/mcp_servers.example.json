@@ -1,0 +1,15 @@
+{
+  "servers": {
+    "weather": {
+      "transport": "streamable_http",
+      "url": "http://localhost:8002/mcp",
+      "allow": ["get_current_weather", "get_forecast", "list_supported_cities"]
+    },
+    "bookstore": {
+      "transport": "streamable_http",
+      "url": "http://localhost:8001/mcp",
+      "allow": ["list_books", "search_books", "get_book", "purchase_book"],
+      "require_approval": ["purchase_book"]
+    }
+  }
+}

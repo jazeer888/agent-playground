@@ -1,0 +1,3 @@
+# Your MCP server list may hold tokens in headers: keep it local.
+# The committed template is trip_helper/mcp_servers.example.json.
+trip_helper/mcp_servers.json
