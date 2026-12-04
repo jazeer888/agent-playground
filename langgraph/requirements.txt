@@ -1,0 +1,11 @@
+# Pinned to what these lessons were run with (Python 3.12).
+langgraph==1.2.25
+langchain-anthropic==1.7.13
+python-dotenv==1.2.4
+
+# MCP tools (mcp_tools.py). Pulls in the `mcp` client SDK.
+langchain-mcp-adapters==0.3.2
+
+# Web UI (web.py)
+starlette==1.10.0
+uvicorn==0.54.0
