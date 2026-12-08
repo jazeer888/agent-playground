@@ -9,6 +9,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
+# Node / TypeScript
+node_modules/
+dist/
+
 # ADK local session stores (adk web / adk run)
 .adk/
 **/.adk/
