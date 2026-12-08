@@ -1,4 +1,13 @@
-# Claude Agent SDK samples (Python)
+# Claude Agent SDK samples
+
+| Sample | Language | What it is |
+|---|---|---|
+| [`bookstore_assistant`](#bookstore_assistant) | Python | A bookstore assistant over MCP, with purchase approval. Documented below. |
+| [`github_coding_agent`](github_coding_agent/) | TypeScript | A coding agent that edits one repo, commits, and pushes or opens a pull request with your approval, in the terminal or on a web page with a repository picker. Has its own README, `package.json` and tests. |
+
+The two samples share nothing: the Python one uses the `requirements.txt`
+and `tests/` in this folder, the TypeScript one keeps everything inside
+`github_coding_agent/`.
 
 ## bookstore_assistant
 

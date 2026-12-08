@@ -15,6 +15,7 @@ and, later, authentication.
 |---|---|---|
 | [Google ADK](adk/) | `customer_support_agent` | Agent + instruction + one tool, guardrails in callbacks, basic data leak protection, tests without a model |
 | [Claude Agent SDK](claude-agent-sdk/) | `bookstore_assistant` | `query()` vs `ClaudeSDKClient`, MCP tools over HTTP, least-privilege tool lists, human approval for purchases in code, policy tests without a model |
+| [Claude Agent SDK](claude-agent-sdk/github_coding_agent/) (TypeScript) | `github_coding_agent` | A coding agent: built-in file tools fenced to one repo with a `PreToolUse` hook, your own git tools in-process with `tool()` + `createSdkMcpServer()`, human approval before every push and pull request, multi-turn chat with streaming input, a web page with a repository picker, tests against a throwaway repo and a scripted fake agent |
 | [LangGraph](langgraph/) | `trip_helper` | State, nodes, edges and reducers; the agent ⇄ tools loop built by hand; memory with a checkpointer and `thread_id`; human approval with `interrupt()`; a web UI; tools from any MCP server via a JSON config, with allowlist and approval; tests with a scripted fake model |
 
 ### MCP servers
@@ -35,7 +36,7 @@ raw JSON-RPC and Claude Desktop, with the output to expect.
 agent-playground/
   README.md            this file
   adk/                 Google ADK agents (one folder per agent)
-  claude-agent-sdk/    Claude Agent SDK agents (Python)
+  claude-agent-sdk/    Claude Agent SDK agents (Python, and one in TypeScript)
   langgraph/           LangGraph agents (Python, Claude via langchain-anthropic)
   mcp-servers/         MCP servers agents can connect to (one folder per server)
   <framework>/         one folder per framework, each with its own README,
@@ -53,9 +54,13 @@ purpose, so you can read one without knowing the others.
   langgraph/trip_helper (web.py) ───────(MCP over HTTP)──►  mcp-servers/bookstore-mcp :8001/mcp
                                                        └──►  mcp-servers/weather-mcp   :8002/mcp
   Claude Desktop / Claude Code / MCP Inspector ───────────►  either server
+
+  claude-agent-sdk/github_coding_agent ──(git, gh CLI)────►  a local clone ──► GitHub
 ```
 
-The Claude Agent SDK sample calls the bookstore. The LangGraph sample calls
+The Claude Agent SDK bookstore sample calls the bookstore. The TypeScript
+coding agent uses neither server: its tools are functions inside its own
+process, and it reaches GitHub through your `gh` sign-in. The LangGraph sample calls
 both servers when they are listed in its `mcp_servers.json` (see
 `langgraph/README.md`, step 8). The ADK sample still uses only
 `google_search`; its next step is to reach these servers through
@@ -69,4 +74,5 @@ of `/mcp`.
 - **Rules that must hold go in code, not only in the prompt.** A prompt is a
   suggestion to the model; a callback or a check is a guarantee.
 - **Tests run without a model.** A scripted fake stands in for the LLM, so
-  `pytest` is fast, free and deterministic.
+  `pytest` (or `npm test` in the TypeScript sample) is fast, free and
+  deterministic.

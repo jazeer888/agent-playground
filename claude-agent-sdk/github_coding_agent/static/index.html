@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coding agent</title>
+<style>
+  :root {
+    --page: #f4f5f7; --card: #ffffff; --ink: #1d2129; --soft: #636b78;
+    --line: #dcdfe5; --accent: #1f6f66; --accent-ink: #ffffff;
+    --user: #e3efec; --warn: #9a5b0b; --warn-bg: #fdf3df; --bad: #a3392b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #15171b; --card: #1e2126; --ink: #e6e8ec; --soft: #9aa2af;
+      --line: #32363e; --accent: #5cc0b3; --accent-ink: #10201e;
+      --user: #24332f; --warn: #e9b765; --warn-bg: #33291a; --bad: #ef8f80;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header, main, form { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 1.2rem; font-weight: 650; margin: 0 0 10px; }
+  .pick { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; }
+  .pick label { font-size: .8rem; color: var(--soft); }
+  .pick select { grid-column: 2 / 4; }
+  .pick input, .pick select {
+    font: inherit; font-size: .9rem; color: var(--ink); background: var(--card); min-width: 0; width: 100%;
+    border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px;
+  }
+  .pick input { font-family: ui-monospace, Menlo, monospace; }
+  .pick button { padding: 6px 14px; border-radius: 10px; }
+  #meta { margin: 8px 0 0; font-size: .8rem; color: var(--soft); overflow-wrap: anywhere; }
+  #meta.bad { color: var(--bad); }
+  #meta code { font-family: ui-monospace, Menlo, monospace; color: var(--ink); }
+  main { flex: 1; overflow-y: auto; padding-top: 14px; padding-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .user { align-self: flex-end; background: var(--user); border-bottom-right-radius: 4px; }
+  .bot { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .empty { color: var(--soft); margin: auto; text-align: center; max-width: 38ch; }
+  details.tool { align-self: flex-start; max-width: 88%; font-size: .8rem; color: var(--soft); }
+  details.tool summary { cursor: pointer; font-family: ui-monospace, Menlo, monospace; }
+  details.tool pre { margin: 6px 0 0; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .fail summary { color: var(--bad); }
+  .approval { align-self: stretch; background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 12px; padding: 12px 14px; }
+  .approval strong { color: var(--warn); display: block; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; }
+  .approval .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .note { align-self: center; font-size: .78rem; color: var(--soft); text-align: center; }
+  .note.bad { color: var(--bad); }
+  form { display: flex; gap: 8px; padding-top: 10px; padding-bottom: 18px; }
+  input[type=text] {
+    flex: 1; min-width: 0; padding: 11px 14px; font: inherit; color: var(--ink);
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  }
+  button {
+    font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 12px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+  }
+  button.quiet { background: transparent; color: var(--ink); border-color: var(--line); }
+  button:disabled, input:disabled, select:disabled { opacity: .5; cursor: default; }
+  input:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Coding agent</h1>
+  <form class="pick" id="folderForm">
+    <label for="folder">Folder</label>
+    <input type="text" id="folder" placeholder="~/code or the full path of a folder or a git clone" autocomplete="off" spellcheck="false">
+    <button id="open" class="quiet">Open</button>
+    <label for="repo">Repository</label>
+    <select id="repo" disabled><option value="">Loading…</option></select>
+  </form>
+  <p id="meta" aria-live="polite">&nbsp;</p>
+</header>
+<main id="log" aria-live="polite">
+  <p class="empty" id="empty">Choose a folder, then a repository in it. The agent can read and edit files there, commit on a branch, and ask you before it pushes or opens a pull request.</p>
+</main>
+<form id="form">
+  <input type="text" id="text" placeholder="Choose a repository first" autocomplete="off" aria-label="Message" disabled>
+  <button id="send" disabled>Send</button>
+</form>
+
+<script>
+// Everything the agent says or returns is drawn with textContent, never
+// innerHTML: file contents and tool results are outside data and must not
+// become markup.
+const log = document.getElementById("log");
+const form = document.getElementById("form");
+const input = document.getElementById("text");
+const send = document.getElementById("send");
+const repoSelect = document.getElementById("repo");
+const folderForm = document.getElementById("folderForm");
+const folderInput = document.getElementById("folder");
+const openButton = document.getElementById("open");
+const meta = document.getElementById("meta");
+
+let state = null;     // the last answer from GET /api/state
+
+let selected = null;  // name of the repository in use
+let working = false;  // a turn is running
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function add(node) {
+  document.getElementById("empty")?.remove();
+  log.appendChild(node);
+  log.scrollTop = log.scrollHeight;
+  return node;
+}
+function shortName(tool) { return tool.split("__").pop(); }
+
+function postJson(url, body) {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+function setControls() {
+  repoSelect.disabled = folderInput.disabled = openButton.disabled = working;
+  input.disabled = send.disabled = working || !selected;
+  input.placeholder = selected ? "Add a subtract function to math.ts on a new branch" : "Choose a repository first";
+}
+
+// --- folder and repository picker ----------------------------------------------------
+
+/** The server's answer as JSON, or an Error carrying the server's own message. */
+async function answer(response) {
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || response.statusText);
+  return body;
+}
+
+function showMeta(text, bad = false) {
+  meta.className = bad ? "bad" : "";
+  meta.textContent = text;
+}
+
+function group(label, entries) {
+  const node = el("optgroup");
+  node.label = label;
+  for (const [value, text] of entries) node.appendChild(el("option", "", text)).value = value;
+  return node;
+}
+
+async function refresh() {
+  state = await answer(await fetch("/api/state"));
+  selected = state.selected;
+  working = state.busy;
+  folderInput.value = state.folder;
+
+  // One dropdown, two kinds of entry: a clone to work in, or a folder to look into.
+  const repos = state.repos.includes(selected) || !selected ? state.repos : [selected, ...state.repos];
+  const first = el("option", "", repos.length ? "Choose a repository…" : "No git clones here: open a subfolder");
+  first.value = "";
+  repoSelect.replaceChildren(first);
+  if (repos.length) repoSelect.appendChild(group("Git clones in this folder", repos.map((name) => [`repo:${name}`, name])));
+  const folders = state.folders.map((name) => [`dir:${name}`, `${name}/`]);
+  if (state.up) folders.unshift(["up:", "↑ up one level"]);
+  if (folders.length) repoSelect.appendChild(group("Open a folder", folders));
+  repoSelect.value = selected ? `repo:${selected}` : "";
+
+  const github = `${state.github ?? "not signed in (run: gh auth login)"} · github mcp ${state.githubMcp ? "on" : "off"}`;
+  showMeta(selected ? `Working in ${selected} · branch ${state.branch ?? "?"} · github ${github}` : `github ${github}`);
+  setControls();
+}
+
+/** Run one picker action, then redraw. A refusal is shown, never swallowed. */
+async function pick(request) {
+  const before = selected;
+  try {
+    await answer(await request);
+    await refresh();
+    // Every successful pick ends the old session; choosing a clone starts a new one.
+    if (selected) {
+      log.replaceChildren();
+      add(el("div", "note", `New session in ${selected}.`));
+      input.focus();
+    } else if (before) {
+      add(el("div", "note", `Session in ${before} closed. Choose a repository to start a new one.`));
+    }
+  } catch (err) {
+    await refresh().catch(() => {});
+    showMeta(err.message, true);
+  }
+}
+
+folderForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (folderInput.value.trim()) pick(postJson("/api/folder", { path: folderInput.value }));
+});
+
+repoSelect.addEventListener("change", () => {
+  const cut = repoSelect.value.indexOf(":");
+  const [kind, name] = [repoSelect.value.slice(0, cut), repoSelect.value.slice(cut + 1)];
+  if (kind === "repo") pick(postJson("/api/repo", { name }));
+  else if (kind === "dir") pick(postJson("/api/folder", { path: `${state.folder}/${name}` }));
+  else if (kind === "up") pick(postJson("/api/folder", { path: state.up }));
+});
+
+// --- chat ------------------------------------------------------------------------------
+
+let lastTool = null;  // the <details> a tool_result belongs to
+
+const draw = {
+  text(e) { add(el("div", "msg bot", e.text)); },
+  tool_call(e) {
+    lastTool = add(el("details", "tool"));
+    lastTool.appendChild(el("summary", "", `tool: ${shortName(e.name)}`));
+    lastTool.appendChild(el("pre", "", `input: ${JSON.stringify(e.input)}`));
+  },
+  tool_result(e) {
+    if (!lastTool) return;
+    if (!e.ok) lastTool.classList.add("fail");
+    lastTool.appendChild(el("pre", "", `${e.ok ? "result" : "refused or failed"}: ${e.text}`));
+  },
+  approval(e) {
+    const card = add(el("div", "approval"));
+    card.appendChild(el("strong", "", "Approval needed"));
+    card.appendChild(el("div", "", e.summary));
+    const row = card.appendChild(el("div", "row"));
+    const yes = row.appendChild(el("button", "", "Approve"));
+    const no = row.appendChild(el("button", "quiet", "Decline"));
+    const answer = async (approve) => {
+      yes.disabled = no.disabled = true;
+      const res = await postJson("/api/approve", { id: e.id, approve });
+      row.replaceChildren(el("span", "note", res.ok ? (approve ? "You approved this." : "You declined this.") : "This request has expired."));
+    };
+    yes.onclick = () => answer(true);
+    no.onclick = () => answer(false);
+    yes.focus();
+  },
+  done(e) {
+    const cost = e.cost == null ? "n/a" : `$${e.cost.toFixed(4)}`;
+    add(el("div", "note", `${e.status} · ${e.turns} turn${e.turns === 1 ? "" : "s"} · session total ~${cost}`));
+  },
+  error(e) { add(el("div", "note bad", e.text)); },
+};
+
+async function ask(text) {
+  add(el("div", "msg user", text));
+  working = true;
+  setControls();
+  try {
+    const res = await postJson("/api/chat", { text });
+    if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+    // The reply is a stream of JSON lines; draw each event as it arrives.
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line) continue;
+        const event = JSON.parse(line);
+        draw[event.type]?.(event);
+      }
+    }
+  } catch (err) {
+    add(el("div", "note bad", `Could not reach the agent: ${err.message}`));
+  } finally {
+    await refresh().catch(() => {});  // the branch may have changed
+    input.focus();
+  }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = input.value.trim();
+  if (!text || send.disabled) return;
+  input.value = "";
+  ask(text);
+});
+
+refresh().catch((err) => {
+  repoSelect.replaceChildren(el("option", "", "Unavailable"));
+  showMeta(`Could not load folders: ${err.message}`, true);
+});
+</script>
+</body>
+</html>
